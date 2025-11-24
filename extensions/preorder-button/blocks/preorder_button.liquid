@@ -1,0 +1,172 @@
+<div
+  id="clean-preorder-container"
+  data-product-id="{{ product.id }}"
+  data-variant-id="{{ product.selected_or_first_available_variant.id }}"
+  data-inventory-quantity="{{ product.selected_or_first_available_variant.inventory_quantity | default: 0 }}"
+  data-inventory-policy="{{ product.selected_or_first_available_variant.inventory_policy | default: 'deny' }}"
+>
+  <button
+    id="clean-preorder-btn"
+    type="button"
+  >
+    I am here
+  </button>
+</div>
+
+<script>
+  (function() {
+    function initCleanPreorder() {
+      var container = document.getElementById("clean-preorder-container");
+      if (!container) return;
+
+      var btn = document.getElementById("clean-preorder-btn");
+      if (!btn) return;
+
+      var qty = parseInt(container.getAttribute("data-inventory-quantity") || "0", 10);
+      var policy = container.getAttribute("data-inventory-policy") || "deny";
+
+      var mode = "notify";
+
+      if (qty > 0) {
+        btn.textContent = "Add to cart";
+        mode = "normal";
+      } else if (qty <= 0 && policy === "continue") {
+        btn.textContent = "Pre-order now";
+        mode = "preorder";
+      } else {
+        btn.textContent = "Notify me";
+        mode = "notify";
+      }
+
+      console.log("[Clean PreOrder] mode =", mode);
+
+      // Find product form
+      var productForm = container.closest("form");
+      if (!productForm) productForm = document.querySelector('form[action*="/cart/add"]');
+
+      // Hide native add button
+      var nativeAddBtn = productForm?.querySelector('button[type="submit"]');
+      if (nativeAddBtn) nativeAddBtn.style.display = "none";
+
+      // Add hidden preorder flag
+      var preorderInput = null;
+      if (productForm) {
+        preorderInput = document.createElement("input");
+        preorderInput.type = "hidden";
+        preorderInput.name = "properties[clean_preorder_mode]";
+        preorderInput.value = "";
+        productForm.appendChild(preorderInput);
+      }
+
+      // If NOTIFY MODE — add email input UI below the button
+      if (mode === "notify") {
+        var emailBox = document.createElement("div");
+        emailBox.innerHTML = `
+          <div style="margin-top:10px;">
+            <input id="clean-preorder-email"
+                   type="email"
+                   placeholder="Enter your email"
+                   style="padding:8px;width:100%;max-width:280px;font-size:14px;">
+            <button id="clean-preorder-email-btn"
+                    style="margin-top:6px;padding:8px 14px;background:black;color:white;border:none;border-radius:4px;cursor:pointer;">
+              Notify me
+            </button>
+          </div>
+        `;
+        container.appendChild(emailBox);
+
+       document.getElementById("clean-preorder-email-btn")
+  .addEventListener("click", async function () {
+    const email = document.getElementById("clean-preorder-email").value.trim();
+
+    if (!email) {
+      alert("Please enter an email");
+      return;
+    }
+
+    const productId = container.getAttribute("data-product-id");
+    const variantId = container.getAttribute("data-variant-id");
+    const productTitle = "{{ product.title | escape }}";
+    const variantTitle = "{{ product.selected_or_first_available_variant.title | escape }}";
+
+    const formData = new FormData();
+    formData.append("email", email);
+    formData.append("productId", productId);
+    formData.append("variantId", variantId);
+    formData.append("productTitle", productTitle);
+    formData.append("variantTitle", variantTitle);
+    formData.append("shop", "{{ shop.permanent_domain }}");
+
+    try {
+      const res = await fetch("/apps/clean-preorder", {
+        method: "POST",
+        body: formData,
+        headers: {
+          "Accept": "application/json",
+        },
+      });
+
+      // Debug: log status
+      console.log("[Clean Preorder] waitlist status:", res.status);
+
+      if (!res.ok) {
+        const text = await res.text();
+        console.error("[Clean Preorder] waitlist non-OK response:", res.status, text);
+        alert("Something went wrong. Please try again.");
+        return;
+      }
+
+      let data;
+      try {
+        data = await res.json();
+      } catch (e) {
+        console.error("[Clean Preorder] Failed to parse JSON:", e);
+        alert("Server error. Please try again later.");
+        return;
+      }
+
+      if (data && data.ok) {
+        alert("Thanks! We will notify you when this product is available.");
+        document.getElementById("clean-preorder-email").value = "";
+      } else {
+        console.error("[Clean Preorder] Unexpected response payload:", data);
+        alert("Something went wrong. Please try again.");
+      }
+    } catch (err) {
+      console.error("[Clean Preorder] notify error", err);
+      alert("Server error. Try again later.");
+    }
+  });
+
+
+        // END here — skip the normal button click
+        return;
+      }
+
+      // HANDLE normal + preorder clicks
+      btn.addEventListener("click", function(event) {
+        event.preventDefault();
+
+        if (mode === "preorder") {
+          preorderInput.value = "preorder";
+        }
+
+        console.log("[Clean PreOrder] Submitting form:", mode);
+        productForm.submit();
+      });
+    }
+
+    document.readyState === "loading"
+      ? document.addEventListener("DOMContentLoaded", initCleanPreorder)
+      : initCleanPreorder();
+  })();
+</script>
+
+
+{% schema %}
+{
+  "name": "Clean PreOrder Button",
+  "target": "section",
+  "settings": []
+}
+{% endschema %}

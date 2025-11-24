@@ -1,0 +1,46 @@
+datasource db {
+  provider = "sqlite"
+  url      = "file:dev.sqlite"
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model Session {
+  id          String   @id
+  shop        String   @unique
+  state       String
+  isOnline    Boolean  @default(false)
+  scope       String?
+  expires     DateTime?
+  accessToken String
+  userId      BigInt?
+
+  // Fields Shopify's PrismaSessionStorage uses:
+  firstName     String?
+  lastName      String?
+  email         String?
+  accountOwner  Boolean?
+  locale        String?
+  collaborator  Boolean?
+  emailVerified Boolean?
+}
+
+
+
+model Waitlist {
+  id           String   @id @default(uuid())
+  shop         String
+  email        String
+  productId    String
+  variantId    String
+  productTitle String
+  variantTitle String?
+  status       String   @default("PENDING") // PENDING, SENT, CANCELLED
+  createdAt    DateTime @default(now())
+  sentAt       DateTime?
+
+  @@index([shop, email])
+  @@index([shop, productId])
+}
